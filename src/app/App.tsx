@@ -1,6 +1,7 @@
 import {useSubmit} from '../hooks/useSubmit';
 import {useMobileViewport} from '../hooks/useMobileViewport';
 import {BottomNavigation} from './BottomNavigation';
+import {BrandAnimation} from './BrandAnimation';
 import '../design.css';
 import '../refinement.css';
 import '../mobile-operations.css';
@@ -63,9 +64,13 @@ function Workspace() {
   return <div className="app-shell design-shell"><div className="main-panel"><header className="workspace-header"><Link to="/" className="workspace-brand" aria-label="COMUNIC@TE POS"><span>CM</span><div><strong>{title}</strong><small>COMUNIC@TE · POS</small></div></Link>{can('equipment.read')&&<GlobalImeiSearch key={`search:${path}`} compact/>}<button type="button" className="icon-button" aria-label="Cerrar sesión" disabled={submit.busy} onClick={()=>void submit.run(logout)}><LogOut size={18}/></button></header><main><ErrorNotice message={submit.error}/><div key={`page:${path}`}>{pagePermission(path)&&!can(pagePermission(path)!)?<section className="form-panel" role="alert"><h1>Acceso restringido</h1><p>No tienes permisos para acceder a esta sección.</p></section>:<RouteBoundary key={path}><Suspense fallback={<Loading/>}>{page}</Suspense></RouteBoundary>}</div></main><BottomNavigation items={navigation}/></div></div>;
 
 }
+function SessionWorkspace(){
+ const {user,loading,error}=useAuth();
+ return user&&!loading&&!error?<BrandAnimation key={user.id}><Workspace/></BrandAnimation>:<Workspace/>;
+}
 export function App() {
  useMobileViewport();
  const path=usePathname();
  if(path==='/boleta')return <RouteBoundary><Suspense fallback={<Loading/>}><ForeignReceiptPublic/></Suspense></RouteBoundary>;
- return <AuthProvider><Workspace /></AuthProvider>;
+ return <AuthProvider><SessionWorkspace/></AuthProvider>;
 }

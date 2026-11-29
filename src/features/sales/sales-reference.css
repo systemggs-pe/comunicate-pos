@@ -16,8 +16,6 @@
 .sales-workspace .document-number {align-items:end;}
 .sales-workspace .sale-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px;}
 .sales-workspace .sale-fields>.form-grid {display:contents;}
-.sale-owner-options {font-size:12px;margin:16px 0;}
-.sale-owner-options summary {min-height:32px;cursor:pointer;color:var(--design-muted);}
 .sale-equipment-heading {display:flex;justify-content:space-between;align-items:center;gap:8px;}
 .sales-workspace .box-scanner {margin:0 0 20px;}
 @media(min-width:600px){.sales-workspace .box-scanner-actions {position:absolute;top:0;right:0;}.sales-workspace .sale-equipment-heading {min-height:44px;margin-bottom:8px;padding-right:300px;}.sales-workspace .box-scanner>.form-hint {font-size:10px;}}

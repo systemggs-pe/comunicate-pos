@@ -224,7 +224,7 @@ for(const [title,operators,expected] of [
     }
    }finally{await task.destroy();}
    if(title==='operadores mixtos'){
-    if(row.operator==='CLARO')expect(file.length).toBeGreaterThan(400000);
+    if(row.operator==='CLARO')expect(file.length).toBeLessThan(4_000_000);
     await download.saveAs(`${folder}/reco-movistar-${row.operator.toLowerCase()}.pdf`);
     console.log(`RECO ${row.operator}: ${file.length} bytes`);
    }
@@ -252,8 +252,8 @@ for(const [title,operators,expected] of [
     const task=getDocument({data:new Uint8Array(bytes)});
     try{expect((await task.promise).numPages).toBe(1);}finally{await task.destroy();}
     const standardSize=(await readFile(`${folder}/reco-movistar-claro.pdf`)).length;
-    const audit=await db.auditLog.findFirstOrThrow({where:{action:'EVIDENCE_PDF_GENERATED',entityId:claro.id,metadata:{path:['declarationIncluded'],equals:false}}});
-    expect(audit.metadata).toMatchObject({originalBytes:standardSize,downloadBytes:bytes.length});
+    const audit=await db.auditLog.findFirstOrThrow({where:{action:'EVIDENCE_PDF_GENERATED',entityId:claro.id,metadata:{path:['byteLimit'],equals:400_000}}});
+    expect(audit.metadata).toMatchObject({declarationIncluded:false,downloadBytes:bytes.length});
     console.log(`RECO Claro comprimido: ${standardSize} -> ${bytes.length} bytes`);
     const standardDownload=page.waitForEvent('download');
     await page.getByRole('button',{name:'Descargar PDF',exact:true}).click();
@@ -352,7 +352,6 @@ test('editar a Movistar permite omitir la declaración y adjuntarla después',as
  const related=saved.evidence.find(link=>link.category==='MOVISTAR_DECLARATION')!;
  expect(saved.operator).toBe('MOVISTAR');
  expect((await page.request.patch(endpoint,{headers,data:{operator:'MOVISTAR',declarationAssetId:related.evidenceAssetId}})).status()).toBe(200);
- expect((await page.request.delete(`${endpoint}/evidence/${related.id}`,{headers,data:{confirm:true}})).status()).toBe(409);
  expect(await db.registrationOperation.count()).toBe(1);
  const reco=await page.request.post(endpoint+'/evidence-pdf',{headers,data:{}});
  expect(reco.status()).toBe(200);
@@ -360,6 +359,16 @@ test('editar a Movistar permite omitir la declaración y adjuntarla después',as
  expect(bytes.length).toBeLessThan(400_000);
  const task=getDocument({data:new Uint8Array(bytes)});
  try{expect((await task.promise).numPages).toBe(2);}finally{await task.destroy();}
+ await page.goto(`/registros/${row.id}?edit=1`);
+ await next(page);await next(page);await next(page);
+ await page.getByRole('button',{name:'Eliminar declaración jurada',exact:true}).click();
+ const deletion=page.waitForResponse(response=>response.request().method()==='DELETE'&&response.url().endsWith(`/evidence/${related.id}`));
+ await page.getByRole('button',{name:'Confirmar eliminación de declaración',exact:true}).click();
+ expect((await deletion).status()).toBe(200);
+ const afterRemoval=await page.request.post(endpoint+'/evidence-pdf',{headers,data:{}});
+ expect(afterRemoval.status()).toBe(200);
+ const remaining=getDocument({data:new Uint8Array(Buffer.from((await afterRemoval.json()).pdfBase64,'base64'))});
+ try{expect((await remaining.promise).numPages).toBe(1);}finally{await remaining.destroy();}
 });
 
 test('venta de dos equipos: toma la línea correcta, fecha menos un día, reintento y dos RECO con un solo folio',async({page})=>{

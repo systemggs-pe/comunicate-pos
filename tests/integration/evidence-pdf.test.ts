@@ -2,7 +2,7 @@ import {postRegistration} from '../helpers/registration-identity';
 import {companyDefaults} from '../../shared/company';
 import 'dotenv/config';
 import {PrismaClient} from '@prisma/client';
-import {randomUUID} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {beforeEach,afterAll,it,expect} from 'vitest';
 import request from 'supertest';
 import sharp from 'sharp';
@@ -21,9 +21,9 @@ afterAll(async()=>{await clearEvidenceFixtures(db);storage.client.destroy();awai
 const endpoint=(id:string)=>`/api/registration-requests/${id}/evidence-pdf`;
 async function fixture(input:object=workflowInput()) {const response=await postRegistration(agent,input);expect(response.status,JSON.stringify(response.body)).toBe(201);// Model a historical request with no retained photographs; creation itself satisfied AUD-02.
  await clearEvidenceFixtures(db);return response.body.requests as {id:string;code:string;imei:{value:string}}[];}
-async function image(requestId:string,category:string,color='#765432'){
- const bytes=await sharp({create:{width:80,height:120,channels:3,background:color}}).png().toBuffer();
- const init=await agent.post('/api/evidence/uploads').set('Origin',testOrigin).send({idempotencyKey:randomUUID(),requestId,category,mimeType:'image/png',fileSize:bytes.length,checksum:checksum(bytes)});expect(init.status).toBe(201);
+async function image(requestId:string,category:string,color='#765432',jpeg?:Buffer){
+ const bytes=jpeg??await sharp({create:{width:80,height:120,channels:3,background:color}}).png().toBuffer();
+ const init=await agent.post('/api/evidence/uploads').set('Origin',testOrigin).send({idempotencyKey:randomUUID(),requestId,category,mimeType:jpeg?'image/jpeg':'image/png',fileSize:bytes.length,checksum:checksum(bytes)});expect(init.status).toBe(201);
  expect((await fetch(init.body.uploadUrl,{method:'PUT',headers:init.body.headers,body:new Uint8Array(bytes)})).status).toBe(200);
  expect((await agent.post(`/api/evidence/uploads/${init.body.assetId}/verify`).set('Origin',testOrigin).send({})).status).toBe(200);
  expect((await agent.post(`/api/registration-requests/${requestId}/evidence`).set('Origin',testOrigin).send({assetId:init.body.assetId,category,expectedEvidenceId:null,confirm:true})).status).toBe(200);
@@ -55,6 +55,29 @@ it('falta archivo: conserva registros y permite reintentar solamente el document
  const failed=await agent.post(endpoint(row.id)).set('Origin',testOrigin).send({});expect(failed.status).toBe(503);expect(failed.body.error.code).toBe('EVIDENCE_PDF_UNAVAILABLE');expect(await db.registrationRequest.count()).toBe(2);expect(await db.registrationEvidence.count()).toBe(1);
  await storage.upload(asset.storageKey,bytes);expect((await agent.post(endpoint(row.id)).set('Origin',testOrigin).send({})).status).toBe(200);expect(await db.registrationOperation.count()).toBe(1);
 });
+it('vuelve a descargar un RECO con todas las evidencias grandes añadidas después del DNI',async()=>{
+ const [row]=await fixture();
+ await image(row.id,'DNI_FRONT');
+ await image(row.id,'DNI_BACK');
+ const download=()=>agent.post(endpoint(row.id)).set('Origin',testOrigin).send({});
+ const initial=await download();
+ expect(initial.status).toBe(200);
+ expect(inspectEvidencePdf(Buffer.from(initial.body.pdfBase64,'base64')).pages.map(page=>page.images.length)).toEqual([2]);
+
+ for(const category of ['DEVICE_BOX','LOGICAL_IMEI','PURCHASE_RECEIPT']){
+  const width=1650,height=1550,channels=3;
+  const jpeg=await sharp(randomBytes(width*height*channels),{raw:{width,height,channels}}).jpeg({quality:96}).toBuffer();
+  await image(row.id,category,undefined,jpeg);
+ }
+ const updated=await download();
+ expect(updated.status).toBe(200);
+ expect(Buffer.byteLength(updated.text)).toBeLessThan(6_000_000);
+ expect(inspectEvidencePdf(Buffer.from(updated.body.pdfBase64,'base64')).pages.map(page=>page.images.length)).toEqual([5]);
+ const audit=await db.auditLog.findFirstOrThrow({where:{action:'EVIDENCE_PDF_GENERATED',entityId:row.id,metadata:{path:['byteLimit'],equals:4_000_000}}});
+ expect(audit.metadata).toMatchObject({originalBytes:expect.any(Number),downloadBytes:Buffer.from(updated.body.pdfBase64,'base64').length});
+ expect(Number((audit.metadata as {originalBytes:number}).originalBytes)).toBeGreaterThan(4_500_000);
+ expect(await db.registrationOperation.count()).toBe(1);
+},30_000);
 it('autenticación, permisos de evidencia, CSRF e ID inexistente',async()=>{
  const [row]=await fixture();expect((await request(app).post(endpoint(row.id)).set('Origin',testOrigin).send({})).status).toBe(401);expect((await agent.post(endpoint(row.id)).set('Origin','https://invalid.example').send({})).status).toBe(403);expect((await agent.post(endpoint(randomUUID())).set('Origin',testOrigin).send({})).status).toBe(404);
  const user=await db.user.findUniqueOrThrow({where:{email:testEmail}}),role=await db.role.findUniqueOrThrow({where:{code:'ADMIN'}}),key={roleId:role.id,permissionKey:'registration.evidence.read'};

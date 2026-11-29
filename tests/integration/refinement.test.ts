@@ -16,16 +16,18 @@ let agent:Awaited<ReturnType<typeof loginAgent>>;
 beforeEach(async()=>{await clearEvidenceFixtures(db);await db.$transaction([db.session.deleteMany(),db.authRateLimit.deleteMany(),db.registrationRequestHistory.deleteMany(),db.registrationRequest.deleteMany(),db.registrationOperation.deleteMany(),db.saleAccessory.deleteMany(),db.equipmentHistory.deleteMany(),db.auditLog.deleteMany(),db.saleEquipment.deleteMany(),db.sale.deleteMany(),db.imei.deleteMany(),db.equipment.deleteMany(),db.client.deleteMany(),db.user.deleteMany()]);for(const [code,permissions]of [['SUPERADMIN',permissionKeys],['ADMIN',adminPermissions],['SELLER',sellerPermissions]] as const){const role=await db.role.findUniqueOrThrow({where:{code}});await db.rolePermission.deleteMany({where:{roleId:role.id}});await db.rolePermission.createMany({data:permissions.map(permissionKey=>({roleId:role.id,permissionKey}))});}await seedTestAdmin(db);agent=await loginAgent(app);});
 afterAll(()=>db.$disconnect());
 const post=(path:string,body:object)=>agent.post(`/api/${path}`).set('Origin',testOrigin).send(body);
-it('AUD-06 API conserva provincia en individual, doble y bloqueado y separa ubicaciones distintas',async()=>{
+it('API comparte departamento en registro simple, doble y bloqueo',async()=>{
  const input=workflowInput();const created=await post('registration-operations',{...input,requests:input.requests.map(r=>({...r,province:'Tacna',department:'Lima'}))});expect(created.status,JSON.stringify(created.body)).toBe(201);
  const [first,second]=created.body.requests;
  const share=async(id:string)=>(await agent.get(`/api/registration-requests/${id}/share-text`)).body.text as string;
- expect(await share(first.id)).toContain('REGISTRO DOBLE');expect(await share(first.id)).toContain(' - TACNA');expect(await share(first.id)).not.toContain(' - LIMA');
+ expect(await share(first.id)).toMatch(/^REGISTRO\n\n/);expect(await share(first.id)).toContain('CELULAR 2:');expect(await share(first.id)).toContain(' - LIMA');
  expect((await agent.patch(`/api/registration-requests/${second.id}`).set('Origin',testOrigin).send({province:'Otra provincia'})).status).toBe(200);
- expect(await share(first.id)).not.toContain('REGISTRO DOBLE');expect(await share(second.id)).toContain(' - OTRA PROVINCIA');
+ expect(await share(first.id)).toBe(await share(second.id));
+ expect((await agent.patch(`/api/registration-requests/${second.id}`).set('Origin',testOrigin).send({department:'Tacna'})).status).toBe(200);
+ expect(await share(first.id)).toContain('CELULAR:');expect(await share(second.id)).toContain(' - TACNA');
  const blocked=workflowInput(),imeis=blocked.imeis.map((i,index)=>({...i,value:fixtureImei(980000+index)}));
  const blockedResult=await post('registration-operations',{...blocked,imeis,requests:blocked.requests.map((r,index)=>({...r,value:imeis[index].value,mode:'BLOCKED',province:'Otra provincia',department:'Lima'}))});expect(blockedResult.status,JSON.stringify(blockedResult.body)).toBe(201);
- expect(await share(blockedResult.body.requests[0].id)).toContain('DESBLOQUEO LISTA BLANCA');expect(await share(blockedResult.body.requests[0].id)).toContain(' - OTRA PROVINCIA');
+ expect(await share(blockedResult.body.requests[0].id)).toMatch(/^DESBLOQUEO LISTA BLANCA\n\n/);expect(await share(blockedResult.body.requests[0].id)).toContain(' - LIMA');
  expect((await db.registrationRequest.findUniqueOrThrow({where:{id:first.id}})).province).toBe('TACNA');
 });
 async function reg(blocked=false,suffix='001'){const input=workflowInput();input.imeis=input.imeis.map((i,index)=>({...i,value:fixtureImei(970000+Number(suffix)*2+index)}));const requests=input.requests.map((r,index)=>{const {operator,...rest}=r;expect(operator).toBe('CLARO');return {...rest,value:input.imeis[index].value,mode:blocked?'BLOCKED':'REGISTRATION'};});const result=await post('registration-operations',{...input,requests});expect(result.status,JSON.stringify(result.body)).toBe(201);return result.body as {requests:{id:string;imeiId:string;code:string;status:string;operator:string;phone:string;referencePhone:string;createdById:string;imei:{equipment:{id:string}}}[]};}

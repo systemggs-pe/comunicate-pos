@@ -68,13 +68,11 @@ test('registro manual funciona con provider caído', async ({ page }) => {
   await expect(fields.getByText('No pudimos consultar el DNI', { exact: false })).toBeVisible(); await fields.getByLabel('Nombres', { exact: true }).fill('Manual'); await fields.getByLabel('Apellidos', { exact: true }).fill('Registro');
   await completeRegistration(page, '599999999900012'); expect(await db.client.count()).toBe(1); expect(await db.imei.count()).toBe(1);
 });
-test('ventas reutiliza consulta para comprador nuevo y propietario diferente', async ({ page }) => {
+test('ventas reutiliza la consulta de DNI y asigna al comprador como propietario', async ({ page }) => {
   const buyer = await openDraft(page, '/ventas/nueva'); await buyer.getByLabel('DNI', { exact: false }).fill('12345678'); await expect(buyer.getByLabel('Nombre completo', { exact: true })).toHaveValue('ANA MARÍA MUÑOZ ÁLVAREZ');await page.getByRole('button',{name:'Siguiente',exact:true}).click();
   const item = page.getByTestId('sale-item-0'); await item.getByLabel('Nombre comercial',{exact:true}).fill('Equipo fixture');await item.getByLabel('Marca', { exact: true }).fill('Xiaomi'); await item.getByLabel('Modelo', { exact: true }).fill('DNI Venta'); await item.getByLabel('IMEI 1 del equipo 1', { exact: true }).fill('591234567800016'); await item.getByLabel('Precio del equipo 1 (S/)', { exact: true }).fill('1000');
-  await page.getByTestId('sale-item-0').locator('.sale-owner-options>summary').click();await item.getByLabel('PROPIETARIO DISTINTO DEL COMPRADOR PARA EQUIPO 1').check(); await item.getByRole('button', { name: 'Crear propietario del equipo 1 nuevo', exact: true }).click();
-  const owner = item.locator('.dni-client-fields'); await owner.getByLabel('DNI', { exact: false }).fill('12345679'); await expect(owner.getByLabel('Nombres', { exact: true })).toHaveValue('LUIS ANDRÉS');
-  expect(await db.client.count()).toBe(0); expect(await db.client.count()).toBe(0);await saveSale(page); await expect(page.getByRole('dialog',{name:'Detalle de venta',exact:true})).toBeVisible();
-  const sale = await db.sale.findFirstOrThrow({ include: { equipment: { include: { equipment: true } } } }); expect(sale.buyerId).not.toBe(sale.equipment[0].equipment.ownerId); expect(await db.client.count()).toBe(2);
+  expect(await db.client.count()).toBe(0);await saveSale(page); await expect(page.getByRole('dialog',{name:'Detalle de venta',exact:true})).toBeVisible();
+  const sale = await db.sale.findFirstOrThrow({ include: { equipment: { include: { equipment: true } } } }); expect(sale.buyerId).toBe(sale.equipment[0].equipment.ownerId); expect(await db.client.count()).toBe(1);
 });
 test('venta manual sigue operativa ante caída del provider', async ({ page }) => {
   const buyer = await openDraft(page, '/ventas/nueva'); await buyer.getByLabel('DNI', { exact: false }).fill('99999999'); await expect(buyer.getByText('No pudimos consultar el DNI', { exact: false })).toBeVisible();

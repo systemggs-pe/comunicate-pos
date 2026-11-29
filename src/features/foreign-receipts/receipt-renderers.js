@@ -14,14 +14,18 @@ function nombreCortoEmisor(nombre) {
   };
 }
 
-function entregarPdf(docFinal, nombre, output = 'download') {
-  for (let page = 1; page <= docFinal.getNumberOfPages(); page++) {
+const verificationLabel = 'VERIFIQUE AUTENTICIDAD EN:';
+
+function entregarPdf(docFinal, nombre, output = 'download', verificationUrl) {
+  for (let page = 1; verificationUrl && page <= docFinal.getNumberOfPages(); page++) {
     docFinal.setPage(page);
     const {width, height} = docFinal.internal.pageSize;
     docFinal.setFont('helvetica', 'normal');
-    docFinal.setFontSize(Math.min(8, width * 0.12));
+    docFinal.setFontSize(8);
     docFinal.setTextColor(55);
-    docFinal.text('CONSTANCIA COMUNIC@TE', width / 2, height - 7 / docFinal.internal.scaleFactor, {align: 'center'});
+    const point = 1 / docFinal.internal.scaleFactor;
+    docFinal.text(verificationLabel, width / 2, height - 18 * point, {align: 'center'});
+    docFinal.textWithLink(verificationUrl, width / 2, height - 7 * point, {align: 'center', url: verificationUrl});
   }
   if (output === 'bytes') return docFinal.output('arraybuffer');
   const blob = docFinal.output('blob');
@@ -132,8 +136,8 @@ export async function generarBoletaExtranjera7({cliente, ventas, equiposMap, tot
       y += 2.5;
     };
 
-    const tc = (text, sz, bold = false) => {
-      doc.setFontSize(sz * F); doc.setFont(FONT, bold ? 'bold' : 'normal');
+    const tc = (text, sz, bold = false, font = FONT) => {
+      doc.setFontSize(sz * F); doc.setFont(font, bold ? 'bold' : 'normal');
       const lines = doc.splitTextToSize(String(text ?? ''), mmW - M * 2);
       if (dibujar) lines.forEach((l, i) => doc.text(l, cx, y + i * lh(sz), { align: 'center' }));
       y += lh(sz) * lines.length;
@@ -241,8 +245,10 @@ export async function generarBoletaExtranjera7({cliente, ventas, equiposMap, tot
     tc('cambios y devoluciones.', 6.5);
     tc('********************************', 5.5);
     y += 1;
-    tc('Verifique esta boleta en:', 5.8, true);
-    tc(verificationUrl, 5.2);
+    tc(verificationLabel, 5.8, true);
+    const linkY = y;
+    tc(verificationUrl, 5.2, false, 'helvetica');
+    if (dibujar) doc.link(M, linkY - 2, mmW - M * 2, y - linkY, {url: verificationUrl});
     y += 4;
 
     return y;
@@ -434,12 +440,10 @@ export async function generarBoletaExtranjera({cliente, ventas, equiposMap, tota
 
     if (dibujar) doc.addImage(pdf417Img, 'PNG', (mmW - pdf417W) / 2, y, pdf417W, pdf417H);
     y += pdf417H + 4.2;
-    centered('Código PDF417', 7.5, true);
-    centered('Referencia interna', 7.1);
-    centered('Consulta en COMUNIC@TE', 7.1);
-    y += 2;
-    centered('Consulta del historial:', 6.7, true);
+    centered(verificationLabel, 6.7, true);
+    const linkY = y;
     centered(verificationUrl, 6.1, false, 68);
+    if (dibujar) doc.link((mmW - 68) / 2, linkY - 2, 68, y - linkY, {url: verificationUrl});
     y += 6;
 
     return Math.max(y, 168);
@@ -553,14 +557,10 @@ export async function generarBoletaExtranjera2({ cliente, ventas, equiposMap, to
       y += pdf417H;
     }
     nl(3);
-    tl('Código PDF417', FS);
-    tl('Referencia interna', FS);
-    tl('Consulta en COMUNIC@TE', FS);
-    nl(2);
-    tl('Consulta del historial:', 7);
+    tl(verificationLabel, 7, true);
+    const linkY = y;
     tl(verificationUrl, 7);
-    tl('                               ', FS);
-    tl('                               ', FS);
+    if (dibujar) doc.link(M, linkY - 2, mmW - M * 2, y - linkY, {url: verificationUrl});
     nl(6);
     return y;
   };
@@ -836,12 +836,10 @@ export async function generarBoletaExtranjera3({ cliente, ventas, equiposMap, to
     y = Math.max(y + 5, 132);
     if (dibujar) doc.addImage(dataUrl417, 'PNG', M, y, pdf417W, pdf417H);
     y += pdf417H + 4.5;
-    center('Código PDF417', 8.2, true);
-    center('Referencia interna', 7.8);
-    center('Consulta en COMUNIC@TE', 7.8);
-    y += 1.5;
-    center('Consulta del historial:', 7.4, true);
+    center(verificationLabel, 7.4, true);
+    const linkY = y;
     center(verificationUrl, 7);
+    if (dibujar) doc.link(M, linkY - 2, mmW - M * 2, y - linkY, {url: verificationUrl});
     y += 4;
 
     return Math.max(y, 188);
@@ -1014,14 +1012,10 @@ export async function generarBoletaExtranjera4({ventas, equiposMap, totalClp, to
   y += 9;
   text(`Terms: ${fecha.getUTCFullYear()} ${emisor.nombre || 'Company'}. ${emisor.terminos || ''}`, margin, y, 7.2, {color: 82});
 
-  const verificationUrl = runtime?.verificationUrl ?? getBoletaVerificationUrl();
-  text(emisor.sitioWeb || verificationUrl, margin, pageH - 13, 7, {color: 68});
-  text('Documento generado por COMUNIC@TE', right, pageH - 13, 6.8, {align: 'right', color: 110});
-
-  return entregarPdf(doc, `BOLETA4-${nBoleta}.pdf`, output);
+  return entregarPdf(doc, `BOLETA4-${nBoleta}.pdf`, output, runtime?.verificationUrl ?? getBoletaVerificationUrl());
 }
 
-export async function generarBoletaExtranjera5({cliente, ventas, equiposMap, totalClp, totalUsd: totalUsdGuardado, fechaHora, nBoleta: numeroBoleta, emisor: emisorConfig, output = 'download'}) {
+export async function generarBoletaExtranjera5({cliente, ventas, equiposMap, totalClp, totalUsd: totalUsdGuardado, fechaHora, nBoleta: numeroBoleta, emisor: emisorConfig, output = 'download', runtime}) {
   const {jsPDF} = getPdfTools();
   const emisor = {...(emisorConfig || {})};
   const doc = new jsPDF({unit: 'mm', format: 'a4', orientation: 'portrait'});
@@ -1185,10 +1179,10 @@ export async function generarBoletaExtranjera5({cliente, ventas, equiposMap, tot
     doc.setPage(page);
     text(`${page}/${pageCount}`, pageW - 7.2, pageH - 4.6, 8.5, {align: 'right', color: [0, 0, 0]});
   }
-  return entregarPdf(doc, `BOLETA5-${numeroOrden}.pdf`, output);
+  return entregarPdf(doc, `BOLETA5-${numeroOrden}.pdf`, output, runtime?.verificationUrl ?? getBoletaVerificationUrl());
 }
 
-export async function generarBoletaExtranjera6({ventas, equiposMap, totalClp, totalUsd: totalUsdGuardado, fechaHora, nBoleta: numeroBoleta, emisor: emisorConfig, output = 'download'}) {
+export async function generarBoletaExtranjera6({ventas, equiposMap, totalClp, totalUsd: totalUsdGuardado, fechaHora, nBoleta: numeroBoleta, emisor: emisorConfig, output = 'download', runtime}) {
   const {jsPDF, JsBarcode} = getPdfTools();
   const emisor = {...(emisorConfig || {})};
   const doc = new jsPDF({unit: 'pt', format: 'letter', orientation: 'portrait'});
@@ -1326,5 +1320,5 @@ export async function generarBoletaExtranjera6({ventas, equiposMap, totalClp, to
   };
 
   ventasBoleta.forEach(renderReceiptPage);
-  return entregarPdf(doc, `BOLETA6-${nBoleta}.pdf`, output);
+  return entregarPdf(doc, `BOLETA6-${nBoleta}.pdf`, output, runtime?.verificationUrl ?? getBoletaVerificationUrl());
 }

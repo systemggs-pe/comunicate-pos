@@ -7,6 +7,8 @@ import {DomainError} from '../lib/errors.js';
 import {createEvidencePdf,type EvidencePdfData} from './evidence.pdf.js';
 
 export const recoPdfByteLimit=400_000;
+// The API wraps the PDF in Base64 JSON. Leave room for encoding and response headers.
+export const recoTransportByteLimit=4_000_000;
 
 // Preserve more detail in the documents and identifiers than in the photo of the box.
 const compressionProfiles=[
@@ -71,7 +73,7 @@ async function combine(document:PDFDocument,reco:Buffer,code:string){
  return Buffer.from(await packet.save({updateFieldAppearances:false}));
 }
 
-export async function compressRecoPdf(data:EvidencePdfData,reco:Buffer,sourceImages:ReadonlyMap<string,Buffer>,declaration?:Buffer){
+export async function compressRecoPdf(data:EvidencePdfData,reco:Buffer,sourceImages:ReadonlyMap<string,Buffer>,declaration?:Buffer,byteLimit=recoPdfByteLimit){
  let document:PDFDocument|undefined,original=reco;
  if(declaration){
   try{
@@ -83,7 +85,7 @@ export async function compressRecoPdf(data:EvidencePdfData,reco:Buffer,sourceIma
    throw new DomainError(503,'No se pudo incorporar la declaración jurada al PDF. Reintenta la descarga.','EVIDENCE_PDF_MOVISTAR_DECLARATION');
   }
  }
- if(original.length<recoPdfByteLimit)return {bytes:original,originalSize:original.length};
+ if(original.length<byteLimit)return {bytes:original,originalSize:original.length};
 
  const images:DeclarationImage[]=[];
  for(const [ref,stream] of document?.context.enumerateIndirectObjects()??[]){
@@ -110,8 +112,9 @@ export async function compressRecoPdf(data:EvidencePdfData,reco:Buffer,sourceIma
   }
   const compressed=createEvidencePdf({...data,photos});
   const bytes=document?await combine(document,compressed,data.code):compressed;
-  if(bytes.length<recoPdfByteLimit)return {bytes,originalSize:original.length};
+  if(bytes.length<byteLimit)return {bytes,originalSize:original.length};
  }
 
- throw new DomainError(503,'No se pudo generar un PDF legible de menos de 400 KB',declaration?'EVIDENCE_PDF_MOVISTAR_SIZE':'EVIDENCE_PDF_SIZE');
+ const message=byteLimit===recoPdfByteLimit?'No se pudo generar un PDF legible de menos de 400 KB':'El RECO es demasiado grande para descargarlo. El registro sigue guardado.';
+ throw new DomainError(503,message,declaration?'EVIDENCE_PDF_MOVISTAR_SIZE':'EVIDENCE_PDF_SIZE');
 }

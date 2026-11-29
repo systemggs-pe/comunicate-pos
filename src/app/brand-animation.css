@@ -1,0 +1,113 @@
+.pos-brand-animation {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  user-select: none;
+}
+
+.pos-brand-welcome {
+  background: #f3f6fa;
+  animation: pos-brand-screen-out 1.1s linear both;
+}
+
+.pos-brand-reminder {
+  place-items: start end;
+  padding-block-start: calc(80px + env(safe-area-inset-top, 0px));
+  padding-inline-end: max(16px, env(safe-area-inset-right));
+  pointer-events: none;
+}
+
+.pos-brand-animation > span {
+  display: block;
+  padding: .34em .64em .42em;
+  border-radius: 14px;
+  background: #096acb;
+  color: #fff;
+  box-shadow: 0 12px 28px #18212d33;
+  font: 850 clamp(1.15rem, 6.5vw, 1.95rem)/1 Inter, "Segoe UI", sans-serif;
+  letter-spacing: -.03em;
+  animation: pos-brand-reveal 1.1s linear both;
+}
+
+.pos-brand-reminder > span {
+  padding: .55em .75em;
+  border-radius: 12px;
+  box-shadow: 0 5px 16px #18212d33;
+  font-size: .82rem;
+  animation-duration: 1.8s;
+}
+
+@keyframes pos-brand-screen-out {
+  0%, 81% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes pos-brand-reveal {
+  0% { opacity: 0; clip-path: inset(0 100% 0 0 round 14px); animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+  34% { opacity: 1; clip-path: inset(0 round 14px); }
+  83% { opacity: 1; clip-path: inset(0 round 14px); }
+  100% { opacity: 0; clip-path: inset(0 round 14px); }
+}
+
+@media (max-width: 800px) {
+  .pos-brand-welcome {
+    isolation: isolate;
+    overflow: clip;
+    background: radial-gradient(ellipse at 50% 48%, #096acb 0%, #06437f 57%, #08203a 100%);
+  }
+
+  .pos-brand-welcome::before {
+    position: absolute;
+    inset: 0;
+    width: min(84vw, 430px);
+    height: clamp(94px, 26vw, 144px);
+    margin: auto;
+    background:
+      linear-gradient(#b4daff, #b4daff) left top / 14px 1px,
+      linear-gradient(#b4daff, #b4daff) left top / 1px 14px,
+      linear-gradient(#b4daff, #b4daff) right top / 14px 1px,
+      linear-gradient(#b4daff, #b4daff) right top / 1px 14px,
+      linear-gradient(#b4daff, #b4daff) left bottom / 14px 1px,
+      linear-gradient(#b4daff, #b4daff) left bottom / 1px 14px,
+      linear-gradient(#b4daff, #b4daff) right bottom / 14px 1px,
+      linear-gradient(#b4daff, #b4daff) right bottom / 1px 14px;
+    background-repeat: no-repeat;
+    opacity: .65;
+    content: '';
+  }
+
+  .pos-brand-welcome > span {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    font-size: clamp(1.7rem, 9.5vw, 3.8rem);
+    white-space: nowrap;
+    animation-name: pos-brand-mobile-focus;
+  }
+
+  @keyframes pos-brand-mobile-focus {
+    0% {
+      opacity: .15;
+      clip-path: inset(48% 0);
+      transform: scale(.94);
+      animation-timing-function: cubic-bezier(.16, 1, .3, 1);
+    }
+    48%, 100% {
+      opacity: 1;
+      clip-path: inset(0);
+      transform: scale(1);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pos-brand-welcome, .pos-brand-animation > span { animation: none; }
+}
+
+@media print {
+  .pos-brand-animation { display: none; }
+}
